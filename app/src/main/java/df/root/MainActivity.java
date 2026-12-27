@@ -60,7 +60,6 @@ public class MainActivity extends AppCompatActivity {
     private android.graphics.drawable.Drawable suManagerIcon;
     /** A failed run locks the Run button until reboot (page-cache patch). */
     private boolean failedRun;
-    private UpdateChecker updateChecker;
 
     /** Called by HomeFragment once its layout exists. */
     @SuppressWarnings("unchecked")
@@ -115,28 +114,14 @@ public class MainActivity extends AppCompatActivity {
      * width in dp and stop agreeing with each other as soon as it moves. See
      * {@link ScaleFix} for why the anchor is a width and not a dpi value.
      */
-    static java.util.Locale localeFor(String lang) {
-        if ("en".equals(lang)) return java.util.Locale.ENGLISH;
-        if ("zh-TW".equals(lang) || "zh_TW".equals(lang) || "zh-Hant".equals(lang))
-            return java.util.Locale.TRADITIONAL_CHINESE;
-        return java.util.Locale.SIMPLIFIED_CHINESE;
-    }
-
     @Override
     protected void attachBaseContext(Context newBase) {
-        SharedPreferences prefs = newBase.createDeviceProtectedStorageContext()
-                .getSharedPreferences("dfroot", MODE_PRIVATE);
-        java.util.Locale locale = localeFor(prefs.getString("language", "zh-TW"));
-        java.util.Locale.setDefault(locale);
-        android.content.res.Configuration config = new android.content.res.Configuration(
-                newBase.getResources().getConfiguration());
-        config.setLocale(locale);
-        super.attachBaseContext(ScaleFix.wrap(newBase.createConfigurationContext(config)));
+        super.attachBaseContext(ScaleFix.wrap(newBase));
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        applyThemeAndLanguage();
+        applyTheme();
         super.onCreate(savedInstanceState);
         applyAccentTone();
         applyUiFont();
@@ -154,27 +139,10 @@ public class MainActivity extends AppCompatActivity {
         // The header is the app's name and nothing else. The version number that
         // used to ride next to it is still recorded, just not in the one line of
         // chrome the user has to look past to reach the cards: on every start here,
-        // and in the run log as "app version: ..." (ExploitRunner). What takes the
-        // headline instead is the update pill, but only once the check below has
-        // something to say - see showUpdatePill.
+        // and in the run log as "app version: ..." (ExploitRunner).
         Log.i(TAG, "version " + BuildConfig.VERSION_NAME);
         // NOTE: no app bar - the home page carries its own headline, so there is
-        // no toolbar title, update pill or header controls to keep in sync.
-
-        // Startup update check. Gitee and GitHub are queried side by side and
-        // the faster answer wins, so mainland users hit Gitee and everyone else
-        // hits GitHub without an unreliable IP/region lookup. A hit downloads
-        // the APK in-app and hands it to the system installer.
-        updateChecker = new UpdateChecker(this);
-        // Theme, accent and language switches call recreate(), which re-runs
-        // onCreate. Those are not launches, so only the first create of this
-        // activity (savedInstanceState == null) starts the network checks.
-        if (savedInstanceState == null) {
-            updateChecker.checkOnStart();
-            // The announcement is fetched from every mirror on each launch and
-            // has to be acknowledged with its button before it goes away.
-            updateChecker.checkAnnouncement();
-        }
+        // no toolbar title or header controls to keep in sync.
 
         // SU Manager card: upstream 3.2 deleted the bundled assets/ksud, so the
         // exploit stages libksud.so out of the chosen manager's
@@ -454,18 +422,6 @@ public class MainActivity extends AppCompatActivity {
         for (View link : community) {
             if (link != null) link.setOnClickListener(v ->
                     openUrl(getString(R.string.community_url)));
-        }
-
-        TextView updateVersion = settings(R.id.updateCheckVersion);
-        if (updateVersion != null) {
-            updateVersion.setText(getString(R.string.update_current_version,
-                    BuildConfig.VERSION_NAME));
-        }
-        View updateCheck = settings(R.id.rowUpdateCheck);
-        if (updateCheck != null) {
-            updateCheck.setOnClickListener(v -> {
-                if (updateChecker != null) updateChecker.checkManually();
-            });
         }
     }
 
@@ -839,7 +795,7 @@ public class MainActivity extends AppCompatActivity {
             run.setAlpha(ok ? 1f : 0.4f);
         }
 
-        // 状态卡：激活为绿色，未激活沿用主题色
+        // Status card: green while active, theme color while not.
         setStatusCard(ok ? R.drawable.ic_play : R.drawable.ic_error,
                 ok ? R.string.status_ready : R.string.status_needs_manager,
                 ok ? getColor(R.color.status_active_container)
@@ -902,7 +858,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** 状态卡的图标/文案/配色随状态变化。 */
+    /** The status card's icon, label and colors follow the state. */
     private void setStatusCard(int iconRes, int labelRes, int bgColor, int inkColor) {
         com.google.android.material.card.MaterialCardView card = home(R.id.statusCard);
         android.widget.ImageView icon = home(R.id.statusIcon);
@@ -990,7 +946,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void applyThemeAndLanguage() {
+    private void applyTheme() {
         SharedPreferences prefs = createDeviceProtectedStorageContext()
                 .getSharedPreferences("dfroot", MODE_PRIVATE);
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
@@ -1054,32 +1010,17 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs = mDeCtx.getSharedPreferences("dfroot", MODE_PRIVATE);
         com.google.android.material.button.MaterialButtonToggleGroup theme =
                 settings(R.id.themeSelector);
-        com.google.android.material.button.MaterialButtonToggleGroup language =
-                settings(R.id.languageSelector);
         com.google.android.material.button.MaterialButtonToggleGroup tone =
                 settings(R.id.toneSelector);
-        if (theme == null || language == null) return;
+        if (theme == null) return;
         theme.check(prefs.getBoolean("dark_mode", false)
                 ? R.id.themeDark : R.id.themeLight);
-        String langPref = prefs.getString("language", "zh-TW");
-        if ("en".equals(langPref)) language.check(R.id.languageEn);
-        else if ("zh-TW".equals(langPref) || "zh_TW".equals(langPref) || "zh-Hant".equals(langPref))
-            language.check(R.id.languageZhTw);
-        else language.check(R.id.languageZh);
         theme.addOnButtonCheckedListener((group, id, checked) -> {
             if (!checked || running) return;
             boolean dark = id == R.id.themeDark;
             if (prefs.getBoolean("dark_mode", false) == dark) return;
             prefs.edit().putBoolean("dark_mode", dark).apply();
-            applyThemeAndLanguage();
-        });
-        language.addOnButtonCheckedListener((group, id, checked) -> {
-            if (!checked || running) return;
-            String lang = id == R.id.languageEn ? "en"
-                    : (id == R.id.languageZhTw ? "zh-TW" : "zh");
-            if (lang.equals(prefs.getString("language", "zh-TW"))) return;
-            prefs.edit().putString("language", lang).apply();
-            recreate();
+            applyTheme();
         });
         if (tone != null) {
             tone.check(toneButton(prefs.getString("accent_tone", "teal")));
@@ -1109,18 +1050,11 @@ public class MainActivity extends AppCompatActivity {
         int[] ids = {R.id.themeSelector, R.id.themeLight, R.id.themeDark,
                 R.id.toneSelector, R.id.toneTeal, R.id.toneBlue,
                 R.id.tonePurple, R.id.toneAmber,
-                R.id.fontSelector, R.id.fontSystem, R.id.fontFangYuan,
-                R.id.languageSelector, R.id.languageZh, R.id.languageZhTw, R.id.languageEn};
+                R.id.fontSelector, R.id.fontSystem, R.id.fontFangYuan};
         for (int id : ids) {
             View v = settings(id);
             if (v != null) v.setEnabled(enabled);
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (updateChecker != null) updateChecker.cancel();
-        super.onDestroy();
     }
 
     @Override
