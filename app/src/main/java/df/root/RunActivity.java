@@ -58,14 +58,7 @@ public class RunActivity extends AppCompatActivity implements IReporter {
 
     @Override
     protected void attachBaseContext(Context newBase) {
-        SharedPreferences prefs = newBase.createDeviceProtectedStorageContext()
-                .getSharedPreferences("dfroot", MODE_PRIVATE);
-        java.util.Locale locale = MainActivity.localeFor(prefs.getString("language", "zh-TW"));
-        java.util.Locale.setDefault(locale);
-        android.content.res.Configuration config = new android.content.res.Configuration(
-                newBase.getResources().getConfiguration());
-        config.setLocale(locale);
-        super.attachBaseContext(ScaleFix.wrap(newBase.createConfigurationContext(config)));
+        super.attachBaseContext(ScaleFix.wrap(newBase));
     }
 
     @Override
